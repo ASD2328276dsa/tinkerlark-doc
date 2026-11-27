@@ -1,0 +1,44 @@
+name: render-chapters
+on:
+  workflow_dispatch:
+    inputs:
+      chapters:
+        description: "Chapters to render, JSON list"
+        default: "[2]"
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        chapter: ${{ fromJSON(github.event.inputs.chapters) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Unpack project
+        run: |
+          base64 -d project.b64 > project.tgz
+          tar xzf project.tgz
+      - run: npm install --no-audit --no-fund
+      - name: Render chapter
+        run: |
+          mkdir -p out
+          start=$(date +%s)
+          npx remotion render src/index.ts Ch${{ matrix.chapter }} out/ch${{ matrix.chapter }}.mp4 --concurrency=2
+          echo "render seconds: $(( $(date +%s) - start ))"
+          ffprobe -v error -show_entries format=duration -of csv=p=0 out/ch${{ matrix.chapter }}.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ch${{ matrix.chapter }}
+          path: out/ch${{ matrix.chapter }}.mp4
+      - name: Publish work-in-progress clip (silent draft, no secrets)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete wip-ch${{ matrix.chapter }} --yes --cleanup-tag || true
+          gh release create wip-ch${{ matrix.chapter }} out/ch${{ matrix.chapter }}.mp4 --prerelease --title "WIP chapter ${{ matrix.chapter }}" --notes "Silent draft render"

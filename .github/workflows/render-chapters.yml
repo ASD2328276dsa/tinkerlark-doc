@@ -20,10 +20,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Unpack project
+      - name: Unpack project and narration
         run: |
           base64 -d project.b64 > project.tgz
           tar xzf project.tgz
+          mkdir -p public/audio
+          for f in audio/ch*.part00; do n=$(basename $f .part00); cat audio/$n.part* | base64 -d > public/audio/$n.ogg; done
+          ls -l public/audio
       - run: npm install --no-audit --no-fund
       - name: Render chapter
         run: |
@@ -31,14 +34,13 @@ jobs:
           start=$(date +%s)
           npx remotion render src/index.ts Ch${{ matrix.chapter }} out/ch${{ matrix.chapter }}.mp4 --concurrency=2
           echo "render seconds: $(( $(date +%s) - start ))"
-          ffprobe -v error -show_entries format=duration -of csv=p=0 out/ch${{ matrix.chapter }}.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: ch${{ matrix.chapter }}
           path: out/ch${{ matrix.chapter }}.mp4
-      - name: Publish work-in-progress clip (silent draft, no secrets)
+      - name: Publish work-in-progress clip (no secrets)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete wip-ch${{ matrix.chapter }} --yes --cleanup-tag || true
-          gh release create wip-ch${{ matrix.chapter }} out/ch${{ matrix.chapter }}.mp4 --prerelease --title "WIP chapter ${{ matrix.chapter }}" --notes "Silent draft render"
+          gh release create wip-ch${{ matrix.chapter }} out/ch${{ matrix.chapter }}.mp4 --prerelease --title "WIP chapter ${{ matrix.chapter }}" --notes "Draft render"

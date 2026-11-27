@@ -1,0 +1,65 @@
+name: render-test
+on: workflow_dispatch
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Write test project
+        run: |
+          mkdir -p src out
+          cat > package.json <<'PKG'
+          {"name":"t","private":true,"dependencies":{"@remotion/cli":"4.0.250","remotion":"4.0.250","react":"18.3.1","react-dom":"18.3.1"},"devDependencies":{"typescript":"5.5.4","@types/react":"18.3.3"}}
+          PKG
+          cat > src/index.ts <<'SRC'
+          import {registerRoot} from 'remotion';
+          import {Root} from './Root';
+          registerRoot(Root);
+          SRC
+          cat > src/Root.tsx <<'SRC'
+          import React from 'react';
+          import {Composition} from 'remotion';
+          import {Test} from './Test';
+          export const Root: React.FC = () => (<Composition id="Test" component={Test} durationInFrames={300} fps={30} width={1920} height={1080} />);
+          SRC
+          cat > src/Test.tsx <<'SRC'
+          import React from 'react';
+          import {AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig, Sequence} from 'remotion';
+          const BG='#101923', PAPER='#F1EBDD', GREEN='#35D6A0', AMBER='#F3A64A';
+          const Counter: React.FC = () => {
+            const f=useCurrentFrame(); const {fps}=useVideoConfig();
+            const p=spring({frame:f,fps,config:{damping:200}});
+            const v=Math.round(interpolate(p,[0,1],[0,130.5])*10)/10;
+            return (<AbsoluteFill style={{background:BG,color:PAPER,fontFamily:'sans-serif',justifyContent:'center',padding:160}}>
+              <div style={{fontSize:40,color:GREEN,letterSpacing:6}}>TEST SCENE (PLACEHOLDER DATA)</div>
+              <div style={{fontSize:260,fontWeight:800,color:AMBER}}>${v.toFixed(1)}B</div>
+              <div style={{height:14,width:1600*p,background:GREEN,marginTop:30}}/>
+              <div style={{fontSize:56,marginTop:40,opacity:p}}>Counter reveal, built with code</div>
+            </AbsoluteFill>);
+          };
+          const Title: React.FC = () => {
+            const f=useCurrentFrame();
+            const o=interpolate(f,[0,20],[0,1]); const y=interpolate(f,[0,25],[60,0],{extrapolateRight:'clamp'});
+            return (<AbsoluteFill style={{background:PAPER,color:BG,fontFamily:'sans-serif',justifyContent:'center',alignItems:'center'}}>
+              <div style={{opacity:o,transform:`translateY(${y}px)`,fontSize:120,fontWeight:800}}>Tinkerlark</div>
+              <div style={{opacity:o,fontSize:44,marginTop:20}}>Chapter card test</div></AbsoluteFill>);
+          };
+          export const Test: React.FC = () => (<AbsoluteFill>
+            <Sequence from={0} durationInFrames={120}><Title/></Sequence>
+            <Sequence from={120} durationInFrames={180}><Counter/></Sequence></AbsoluteFill>);
+          SRC
+          echo '{"compilerOptions":{"jsx":"react-jsx","target":"ES2020","module":"ESNext","moduleResolution":"node","strict":true,"skipLibCheck":true},"include":["src"]}' > tsconfig.json
+      - run: npm install --no-audit --no-fund
+      - name: Render
+        run: |
+          start=$(date +%s)
+          npx remotion render src/index.ts Test out/test.mp4
+          echo "render seconds: $(( $(date +%s) - start ))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-clip
+          path: out/test.mp4

@@ -25,7 +25,7 @@ jobs:
           base64 -d project.b64 > project.tgz
           tar xzf project.tgz
           mkdir -p public/audio
-          for f in $(find audio -name 'ch*.part00'); do d=$(dirname $f); n=$(basename $f .part00); cat $d/$n.part* | base64 -d > public/audio/$n.ogg; done
+          for f in $(find audio -name 'ch*.part00'); do d=$(dirname $f); n=$(basename $f .part00); find audio -name "$n.part*" | awk -F/ '{print $NF" "$0}' | sort | cut -d' ' -f2- | xargs cat | base64 -d > public/audio/$n.ogg; done
           (which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg))
           bash script/gen_sound.sh
           ls -l public/audio
